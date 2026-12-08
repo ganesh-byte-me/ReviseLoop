@@ -1,0 +1,8 @@
+{
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "3.1186.0"
+  },
+  "name": "reviseloop-lambda",
+  "version": "1.0.0",
+  "private": true
+}
