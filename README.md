@@ -15,7 +15,7 @@ npm ci
 npm run dev
 ```
 
-Open [the local board](http://127.0.0.1:5173). The local server binds to the loopback interface and runs as a single development user. One local server process writes cards atomically to `.reviseloop/tasks.json`. Cards survive server restarts and are available in every browser connected to that same server. The loopback-only development identity is shared by those browsers. Set `REVISE_DATA_DIR` to use a different data directory. Run `npm run dev:demo` to open a sample board with a separate data file under `.reviseloop/demo/`.
+Open [the public landing page](http://127.0.0.1:5173) or the [local revision board](http://127.0.0.1:5173/dashboard). The local server binds to the loopback interface and runs as a single development user. One local server process writes cards atomically to `.reviseloop/tasks.json`. Cards survive server restarts and are available in every browser connected to that same server. The loopback-only development identity is shared by those browsers. Set `REVISE_DATA_DIR` to use a different data directory. Run `npm run dev:demo` to open a sample board with a separate data file under `.reviseloop/demo/`.
 
 ```sh
 npm test

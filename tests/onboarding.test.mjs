@@ -55,8 +55,16 @@ test('cloud frontend onboarding, recovery, Google PKCE, and logout', { timeout: 
   const field = name => page.getByLabel(name, { exact: true });
   const button = name => page.getByRole('button', { name, exact: true });
 
+  await page.goto(origin + '/dashboard');
+  await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor();
+  assert.equal(new URL(page.url()).hash, '#signin');
   await page.goto(origin);
-  await page.getByRole('link', { name: 'Sign up', exact: true }).click();
+  await page.getByRole('heading', { name: /Learn once\.\s*Revise smarter\.\s*Remember longer\./ }).waitFor();
+  await page.getByRole('heading', { name: 'Make remembering part of the plan.' }).waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  await page.getByRole('button', { name: 'Today' }).click();
+  await page.getByRole('heading', { name: 'Today', exact: true }).waitFor();
+  await page.getByRole('link', { name: 'Get Started', exact: true }).first().click();
   await page.getByRole('heading', { name: 'Create your account' }).waitFor();
   await field('Full name').fill('Test Reader');
   await field('Username').fill('fixture-reader');
@@ -79,9 +87,12 @@ test('cloud frontend onboarding, recovery, Google PKCE, and logout', { timeout: 
   assert.equal(await field('Password').getAttribute('type'), 'text');
   await button('Sign in').click();
   await page.getByRole('heading', { name: 'Revision board' }).waitFor();
+  assert.equal(new URL(page.url()).pathname, '/dashboard');
   await page.getByText('Total tasks', { exact: true }).waitFor();
   assert.equal(calls.find(call => call.path === '/tasks').authorization, 'Bearer native-token');
   await button('Sign out').click();
+  await page.getByRole('heading', { name: /Learn once\.\s*Revise smarter\.\s*Remember longer\./ }).waitFor();
+  await page.getByRole('link', { name: 'Sign in', exact: true }).first().click();
   await page.getByRole('link', { name: 'Forgot password?' }).click();
   await page.getByRole('heading', { name: 'Recover your account' }).waitFor();
   await field('Username or email address').fill('fixture-reader');
@@ -99,5 +110,5 @@ test('cloud frontend onboarding, recovery, Google PKCE, and logout', { timeout: 
   await page.getByText('Total tasks', { exact: true }).waitFor();
   assert.equal(calls.filter(call => call.path === '/tasks').at(-1).authorization, 'Bearer google-token');
   await button('Sign out').click();
-  await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor();
+  await page.getByRole('heading', { name: /Learn once\.\s*Revise smarter\.\s*Remember longer\./ }).waitFor();
 });

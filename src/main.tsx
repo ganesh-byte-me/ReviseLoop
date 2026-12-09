@@ -8,6 +8,7 @@ import { SortableContext, useSortable, verticalListSortingStrategy, arrayMove } 
 import { generateKeyBetween } from 'fractional-indexing';
 import { Icon } from './Icon';
 import { AuthScreen } from './AuthScreen';
+import { LandingPage } from './LandingPage';
 import { Celebration, celebrationDuration } from './Celebration';
 import { ApiError, cloud, finishSignIn, request, signedIn, signOut, type Fields, type Task } from './client';
 import { initialRank, localDate, stages } from '../backend/domain.mjs';
@@ -165,6 +166,7 @@ function App() {
   useEffect(() => {
     finishSignIn().then(async () => {
       setLoggedIn(!cloud || signedIn());
+      if (cloud && signedIn()) history.replaceState(null, '', '/dashboard');
       if (!cloud || signedIn()) await refresh();
     }).catch(error => setNotice({ text: error.message, error: true })).finally(() => {
       setLoggedIn(!cloud || signedIn());
@@ -305,13 +307,12 @@ function App() {
       edit={() => open(task)} advance={() => move({ task, stage: task.stage + 1 }, 'advance')} undo={() => undo(task)} />;
   }
 
-  if (cloud && !loading && !loggedIn) {
-    return <AuthScreen oauthError={notice?.error ? notice.text : undefined} onSignedIn={async () => {
-      await refresh();
-      setNotice(null);
-      setLoggedIn(true);
-    }} />;
-  }
+  if (cloud && !loading && !loggedIn) return <AuthScreen oauthError={notice?.error ? notice.text : undefined} onSignedIn={async () => {
+    history.replaceState(null, '', '/dashboard');
+    await refresh();
+    setNotice(null);
+    setLoggedIn(true);
+  }} />;
 
   return <>
     <header className="topbar">
@@ -401,4 +402,73 @@ function App() {
   </>;
 }
 
-createRoot(document.getElementById('root')!).render(<App />);
+type Page = 'boot' | 'landing' | 'auth' | 'dashboard';
+const authHashes = new Set(['signin', 'signup', 'verify', 'forgot']);
+
+function routeFromLocation(): Page {
+  if (location.pathname === '/dashboard') return 'dashboard';
+  if (authHashes.has(location.hash.slice(1))) return 'auth';
+  if (location.pathname === '/signin' || location.pathname === '/signup') return 'auth';
+  return 'landing';
+}
+
+function PublicApp() {
+  const [page, setPage] = useState<Page>('boot');
+  const [oauthError, setOauthError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    async function resolvePage() {
+      try {
+        await finishSignIn();
+      } catch (error) {
+        if (!active) return;
+        const message = error instanceof Error ? error.message : 'Sign-in could not be completed.';
+        history.replaceState(null, '', '/#signin');
+        setOauthError(message);
+        setPage('auth');
+        return;
+      }
+      if (!active) return;
+      if (cloud && signedIn()) {
+        if (location.pathname !== '/dashboard') history.replaceState(null, '', '/dashboard');
+        setPage('dashboard');
+        return;
+      }
+      if (cloud && location.pathname === '/dashboard') {
+        history.replaceState(null, '', '/#signin');
+        setPage('auth');
+        return;
+      }
+      if (location.pathname === '/signin' || location.pathname === '/signup') {
+        history.replaceState(null, '', '/#' + location.pathname.slice(1));
+      }
+      setPage(routeFromLocation());
+    }
+
+    void resolvePage();
+    function onNavigate() {
+      if (cloud && signedIn() && location.pathname !== '/dashboard') {
+        history.replaceState(null, '', '/dashboard');
+        setPage('dashboard');
+      } else setPage(routeFromLocation());
+    }
+    window.addEventListener('hashchange', onNavigate);
+    window.addEventListener('popstate', onNavigate);
+    return () => {
+      active = false;
+      window.removeEventListener('hashchange', onNavigate);
+      window.removeEventListener('popstate', onNavigate);
+    };
+  }, []);
+
+  if (page === 'boot') return <main className="landing-loading" aria-label="Loading ReviseLoop" />;
+  if (page === 'dashboard') return <App />;
+  if (page === 'auth') return <AuthScreen oauthError={oauthError || undefined} onSignedIn={async () => {
+    history.replaceState(null, '', '/dashboard');
+    setPage('dashboard');
+  }} />;
+  return <LandingPage />;
+}
+
+createRoot(document.getElementById('root')!).render(<PublicApp />);

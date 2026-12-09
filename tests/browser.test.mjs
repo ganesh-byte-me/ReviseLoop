@@ -113,7 +113,7 @@ test('browser acceptance across the local API, disk, drag and revision views', {
     await page.waitForTimeout(60);
   }
 
-  await page.goto(base);
+  await page.goto(base + '/dashboard');
   await create('Graph traversal', 'https://example.org/graph');
   await create('Binary search');
   await create('Sorting');
@@ -206,7 +206,7 @@ test('browser acceptance across the local API, disk, drag and revision views', {
   assert.equal((await task('Graph traversal')).due, null);
   assert.equal((await task('Graph traversal')).solved, null);
   const otherBrowser = await browser.newPage({ timezoneId: timeZone });
-  await otherBrowser.goto(base);
+  await otherBrowser.goto(base + '/dashboard');
   await otherBrowser.getByRole('heading', { name: 'Graph traversal' }).waitFor();
   assert.equal(await otherBrowser.getByRole('button', { name: 'Undo Graph traversal' }).isEnabled(), true);
   await otherBrowser.close();
