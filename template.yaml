@@ -15,7 +15,12 @@ Parameters:
     Type: String
     Default: 'false'
     AllowedValues: ['true', 'false']
+  EnableGoogle:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
 Conditions:
+  GoogleConfigured: !Equals [!Ref EnableGoogle, 'true']
   CanReserveConcurrency: !Equals [!Ref EnableReservedConcurrency, 'true']
 Resources:
   UsageBudget:
@@ -58,14 +63,54 @@ Resources:
           KeyType: HASH
         - AttributeName: id
           KeyType: RANGE
+  SignupFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/
+      Handler: identity.preSignup
+      Runtime: nodejs22.x
+      MemorySize: 128
+      Timeout: 4
+      Environment:
+        Variables:
+          TASKS_TABLE: !Ref Tasks
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:PutItem
+              Resource: !GetAtt Tasks.Arn
+              Condition:
+                'ForAllValues:StringLike':
+                  'dynamodb:LeadingKeys': ['auth#*']
+  SignupLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${SignupFunction}'
+      RetentionInDays: 3
+  SignupPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref SignupFunction
+      Action: lambda:InvokeFunction
+      Principal: cognito-idp.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub 'arn:${AWS::Partition}:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/*'
   Users:
     Type: AWS::Cognito::UserPool
+    DependsOn: SignupPermission
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
       UserPoolTier: LITE
       AdminCreateUserConfig:
-        AllowAdminCreateUserOnly: true
+        AllowAdminCreateUserOnly: false
+      AutoVerifiedAttributes: [email]
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+      LambdaConfig:
+        PreSignUp: !GetAtt SignupFunction.Arn
       Policies:
         PasswordPolicy:
           MinimumLength: 12
@@ -85,7 +130,12 @@ Resources:
       AllowedOAuthFlowsUserPoolClient: true
       AllowedOAuthFlows: [code]
       AllowedOAuthScopes: [openid]
-      SupportedIdentityProviders: [COGNITO]
+      SupportedIdentityProviders: !If [GoogleConfigured, [COGNITO, Google], [COGNITO]]
+      ExplicitAuthFlows:
+        - ALLOW_USER_PASSWORD_AUTH
+        - ALLOW_USER_SRP_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+        - ALLOW_CUSTOM_AUTH
       PreventUserExistenceErrors: ENABLED
   LoginDomain:
     Type: AWS::Cognito::UserPoolDomain
@@ -110,7 +160,7 @@ Resources:
             JwtConfiguration:
               issuer: !Sub 'https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${Users}'
               audience: [!Ref Client]
-            AuthorizationScopes: [openid]
+            AuthorizationScopes: [openid, aws.cognito.signin.user.admin]
   TasksFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -124,6 +174,8 @@ Resources:
         Variables:
           TASKS_TABLE: !Ref Tasks
           COGNITO_CLIENT_ID: !Ref Client
+          COGNITO_POOL_ID: !Ref Users
+          GOOGLE_ENABLED: !Ref EnableGoogle
       Policies:
         - Statement:
             - Effect: Allow
@@ -133,7 +185,18 @@ Resources:
                 - dynamodb:PutItem
                 - dynamodb:DeleteItem
               Resource: !GetAtt Tasks.Arn
+            - Effect: Allow
+              Action: cognito-idp:AdminGetUser
+              Resource: !GetAtt Users.Arn
       Events:
+        AuthFlow:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /auth/{action}
+            Method: POST
+            Auth:
+              Authorizer: NONE
         List:
           Type: HttpApi
           Properties:
@@ -146,12 +209,24 @@ Resources:
             ApiId: !Ref Api
             Path: /tasks
             Method: POST
-        Write:
+        TaskAction:
           Type: HttpApi
           Properties:
             ApiId: !Ref Api
             Path: /tasks/{proxy+}
-            Method: ANY
+            Method: POST
+        Edit:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /tasks/{proxy+}
+            Method: PATCH
+        Delete:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /tasks/{proxy+}
+            Method: DELETE
   TaskLogs:
     Type: AWS::Logs::LogGroup
     Properties:

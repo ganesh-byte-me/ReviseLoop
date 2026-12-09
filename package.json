@@ -5,9 +5,9 @@
     "test": "node --test tests/domain.test.mjs tests/api.test.mjs",
     "dev": "node backend/dev.mjs",
     "build": "tsc && vite build",
-    "test:browser": "node --test tests/browser.test.mjs",
+    "test:browser": "node --test tests/browser.test.mjs tests/onboarding.test.mjs",
     "dev:demo": "node backend/dev.mjs --demo",
-    "test:cloud": "node --test tests/lambda.test.mjs"
+    "test:cloud": "node --test tests/lambda.test.mjs tests/auth.test.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

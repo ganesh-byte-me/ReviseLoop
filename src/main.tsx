@@ -7,8 +7,9 @@ import {
 import { SortableContext, useSortable, verticalListSortingStrategy, arrayMove } from '@dnd-kit/sortable';
 import { generateKeyBetween } from 'fractional-indexing';
 import { Icon } from './Icon';
+import { AuthScreen } from './AuthScreen';
 import { Celebration, celebrationDuration } from './Celebration';
-import { ApiError, cloud, finishSignIn, request, signedIn, signIn, signOut, type Fields, type Task } from './client';
+import { ApiError, cloud, finishSignIn, request, signedIn, signOut, type Fields, type Task } from './client';
 import { initialRank, localDate, stages } from '../backend/domain.mjs';
 import './style.css';
 
@@ -304,6 +305,14 @@ function App() {
       edit={() => open(task)} advance={() => move({ task, stage: task.stage + 1 }, 'advance')} undo={() => undo(task)} />;
   }
 
+  if (cloud && !loading && !loggedIn) {
+    return <AuthScreen oauthError={notice?.error ? notice.text : undefined} onSignedIn={async () => {
+      await refresh();
+      setNotice(null);
+      setLoggedIn(true);
+    }} />;
+  }
+
   return <>
     <header className="topbar">
       <a href="/" className="brand"><span className="brand-icon"><Icon name="loop" size={20} /></span>Revise<span>Loop</span></a>
@@ -327,9 +336,7 @@ function App() {
         </div>
         {loggedIn && <button className="primary new-task" onClick={() => open('new')}><Icon name="plus" size={19} /> New task</button>}
       </div>
-      {loading ? <p role="status">Loading your board…</p> : !loggedIn ?
-        <div className="signed-out"><span className="brand-icon"><Icon name="loop" /></span><h2>Sign in to ReviseLoop</h2>
-          <button className="primary" onClick={() => void signIn().catch(error => setNotice({ text: error.message, error: true }))}>Sign in <Icon name="arrow" /></button></div> :
+      {loading ? <p role="status">Loading your board…</p> :
         <>
           <div className="stats">
             {([

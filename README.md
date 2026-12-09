@@ -52,7 +52,7 @@ Before creating anything, confirm the existing AWS account is an active **Free**
 
 For a small pilot of 10,000 monthly API calls, direct Cognito sign-in for a handful of users, and a small task table, expected AWS cash charges are $0 while these services stay within the account's free allowances or eligible credits. Check the remaining allowances for API calls, shared DynamoDB capacity, Lambda compute, Cognito usage, CloudWatch logs, transfer, and the SAM artifact bucket before deployment.
 
-The template uses 3 provisioned read and write units with no autoscaling, API throttling of 2 requests per second with a burst of 5, Cognito Lite with admin-created accounts, and three-day Lambda log retention. The budget sends an email alert when monthly costs before credits exceed $0.01. Verify the billing subscription if AWS requests it. Budget notifications and API throttling are not spending caps. Check shared quotas and usage before applying the stack. [DynamoDB pricing](https://aws.amazon.com/dynamodb/pricing/) · [Lambda pricing](https://aws.amazon.com/lambda/pricing/) · [API Gateway pricing](https://aws.amazon.com/api-gateway/pricing/) · [Cognito pricing](https://aws.amazon.com/cognito/pricing/) · [AWS Budgets](https://aws.amazon.com/aws-cost-management/aws-budgets/pricing/)
+The template uses 3 provisioned read and write units with no autoscaling, API throttling of 2 requests per second with a burst of 5, Cognito Lite with email verification, and three-day Lambda log retention. The budget sends an email alert when monthly costs before credits exceed $0.01. Verify the billing subscription if AWS requests it. Budget notifications and API throttling are not spending caps. Check shared quotas and usage before applying the stack. [DynamoDB pricing](https://aws.amazon.com/dynamodb/pricing/) · [Lambda pricing](https://aws.amazon.com/lambda/pricing/) · [API Gateway pricing](https://aws.amazon.com/api-gateway/pricing/) · [Cognito pricing](https://aws.amazon.com/cognito/pricing/) · [AWS Budgets](https://aws.amazon.com/aws-cost-management/aws-budgets/pricing/)
 
 ### Deploy after eligibility checks
 
@@ -67,7 +67,34 @@ The template uses 3 provisioned read and write units with no autoscaling, API th
 
    Supply `FrontendOrigin` without a trailing slash, a unique `CognitoDomainPrefix`, and a billing contact as `BudgetEmail`. Leave `EnableReservedConcurrency` at its default unless the account has at least 102 units of unreserved Lambda concurrency and allows the setting. Review the change set before executing it. SAM uploads deployment artifacts to S3, so include artifact storage in the account check.
 3. In Vercel, set the production variables `VITE_API_URL`, `VITE_COGNITO_DOMAIN`, and `VITE_CLIENT_ID` from the stack outputs, then deploy. The callback and logout URL are the production origin with a trailing slash.
-4. Create users from the Cognito user pool console and give them their temporary credentials through your normal secure process. Verify sign-in, task persistence, and isolation from a second user before sharing the board.
+4. Register two accounts in the application and verify their email addresses. Verify sign-in, task persistence, and isolation from a second user before sharing the board.
 5. Check Free Plan usage and the expiration date during the pilot. The CloudFormation stack retains the DynamoDB table and the user pool when deleted so you can explicitly decide when to remove user data.
 
 No passwords or AWS credentials belong in the repository. The three Vite variables are public configuration values.
+
+### Accounts and Google sign-in
+
+The app offers username/password registration, email confirmation, and password recovery through Cognito. Username and email resolve to the same Cognito account. Existing username sign-in and task ownership remain in the same pool. Legacy accounts without a verified email can still sign in with their existing username. Enabling email sign-in and recovery for one of those accounts requires an administrator to verify the address and add its owner mapping. The app reserves normalized usernames and email addresses in the task table under separate identity partitions. If an email already belongs to a different sign-in method, use the original method. Google accounts are not automatically linked to existing password accounts.
+
+Google is turned off until a Google OAuth web client is configured. To enable it for the Ohio production stack:
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), select your project. Open **Google Auth Platform → Branding**, set the app name to ReviseLoop, and fill in the support and developer contact fields. Under **Audience**, choose External for consumer Google accounts. While the app is in Testing, add the Google accounts you plan to test. Publish the consent app when ready for general use and complete any review Google requires. [Google OAuth client setup](https://developers.google.com/workspace/guides/create-credentials)
+2. Go to **Google Auth Platform → Clients → Create client** and choose **Web application**. Add this exact authorized redirect URI:
+
+   ```text
+   https://reviseloop-ganesh-byte-me.auth.us-east-2.amazoncognito.com/oauth2/idpresponse
+   ```
+
+   Google returns to Cognito. The existing Cognito app client then returns to `https://revise-loop.vercel.app/`. Store the Google client secret securely.
+3. In [Amazon Cognito in Ohio](https://us-east-2.console.aws.amazon.com/cognito/v2/idp/user-pools?region=us-east-2), open pool `us-east-2_lJEJUjb0X`. Under **Social and external providers**, add **Google**, enter the Google client ID and secret, and set authorized scopes to `profile email openid`. Map Google `email` to `email`, `email_verified` to `email_verified`, and `name` to `name`. Keep the secret in Cognito. [AWS Google identity provider setup](https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-social-idp-google.html)
+4. Update the existing `reviseloop` stack with `EnableGoogle=true` and keep the other stack parameters. The stack enables Google on the existing app client and reports availability to the frontend. No new Vercel environment variables are required.
+
+   ```sh
+   sam build
+   sam deploy --template-file .aws-sam/build/template.yaml --profile personal \
+     --region us-east-2 --stack-name reviseloop --resolve-s3 \
+     --capabilities CAPABILITY_IAM --confirm-changeset \
+     --parameter-overrides EnableGoogle=true
+   ```
+
+The deployment uses Cognito's built-in email delivery and AWS Free Plan. The built-in email quota is limited and suitable for a small pilot. Review throughput and delivery needs before opening registration to a larger audience. [Cognito email settings and limits](https://docs.aws.amazon.com/cognito/latest/developerguide/user-pool-email.html)

@@ -2,6 +2,8 @@ import {
   DynamoDBClient, GetItemCommand, PutItemCommand, QueryCommand, DeleteItemCommand,
 } from '@aws-sdk/client-dynamodb';
 import { createApi } from './api.mjs';
+import { productionAuth } from './auth.mjs';
+import { identityDirectory } from './identity.mjs';
 
 const key = (owner, id) => ({ owner: { S: owner }, id: { S: id } });
 
@@ -15,7 +17,7 @@ async function conditional(dynamo, command) {
   }
 }
 
-export function createLambdaHandler(dynamo, { tableName: TableName, clientId }) {
+export function createLambdaHandler(dynamo, { tableName: TableName, clientId, auth }) {
   const api = createApi({
     async list(owner) {
       const tasks = [];
@@ -55,11 +57,12 @@ export function createLambdaHandler(dynamo, { tableName: TableName, clientId }) 
 
   return async function handle(event) {
     const claims = event.requestContext?.authorizer?.jwt?.claims;
-    const result = await api({
+    const action = /^\/auth\/([a-z-]+)$/.exec(event.rawPath)?.[1];
+    const method = event.requestContext?.http?.method;
+    const body = event.isBase64Encoded ? Buffer.from(event.body, 'base64').toString('utf8') : event.body;
+    const result = action && method === 'POST' && auth ? await auth(action, body) : await api({
       owner: clientId && claims?.token_use === 'access' && claims.client_id === clientId ? claims.sub : null,
-      method: event.requestContext?.http?.method,
-      path: event.rawPath,
-      body: event.isBase64Encoded ? Buffer.from(event.body, 'base64').toString('utf8') : event.body,
+      method, path: event.rawPath, body,
     });
     return {
       statusCode: result.status,
@@ -69,6 +72,8 @@ export function createLambdaHandler(dynamo, { tableName: TableName, clientId }) 
   };
 }
 
-export const handler = createLambdaHandler(new DynamoDBClient({}), {
+const dynamo = new DynamoDBClient({});
+export const handler = createLambdaHandler(dynamo, {
   tableName: process.env.TASKS_TABLE, clientId: process.env.COGNITO_CLIENT_ID,
+  auth: productionAuth(identityDirectory(dynamo, process.env.TASKS_TABLE), process.env),
 });
