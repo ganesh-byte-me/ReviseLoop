@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { createAuth } from '../backend/auth.mjs';
 import { createPreSignup, identityDirectory } from '../backend/identity.mjs';
+
+test('CloudFormation Google provider condition follows the EnableGoogle parameter', async () => {
+  const template = await readFile(new URL('../template.yaml', import.meta.url), 'utf8');
+  assert.match(template, /GoogleConfigured:\s*!Equals\s+\[!Ref EnableGoogle,\s*'true'\]/);
+});
 
 test('sign-up sends name and email to Cognito and never forces an existing alias', async () => {
   const commands = [];
